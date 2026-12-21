@@ -63,9 +63,22 @@
     const clamp = () => {
       const W = stage.clientWidth, H = stage.clientHeight, s = base * z;
       const cw = SW * s, ch = SH * s;
-      const minX = cw <= W ? 0 : W - cw - ox, maxX = cw <= W ? 0 : -ox;
-      const minY = ch <= H ? 0 : H - ch - oy, maxY = ch <= H ? 0 : -oy;
-      px = Math.max(minX, Math.min(maxX, px)); py = Math.max(minY, Math.min(maxY, py));
+
+      if (cw <= W) {
+        px = (W - cw) / 2 - ox;
+      } else {
+        const minX = W - cw - ox;
+        const maxX = -ox;
+        px = Math.max(minX, Math.min(maxX, px));
+      }
+
+      if (ch <= H) {
+        py = (H - ch) / 2 - oy;
+      } else {
+        const minY = H - ch - oy;
+        const maxY = -oy;
+        py = Math.max(minY, Math.min(maxY, py));
+      }
     };
     const layout = () => {
       const W = stage.clientWidth, H = stage.clientHeight;
