@@ -338,4 +338,76 @@
   };
   window.addEventListener('resize', OV.debounce(() => OV.scheduleFit(), 300));
   window.addEventListener('beforeprint', () => { OV.fitAll(); });
+
+  /* ---------- Correctif : transparence PNG + taille de l'écusson ---------- */
+  function hasAlphaChannel(img) {
+    const c = document.createElement('canvas');
+    const w = Math.min(img.naturalWidth || 1, 128);
+    const h = Math.min(img.naturalHeight || 1, 128);
+    c.width = w; c.height = h;
+    const ctx = c.getContext('2d');
+    ctx.drawImage(img, 0, 0, w, h);
+    const d = ctx.getImageData(0, 0, w, h).data;
+    for (let i = 3; i < d.length; i += 4) {
+      if (d[i] < 254) return true;
+    }
+    return false;
+  }
+
+  function resizeTransparentPng(dataUrl, maxSide) {
+    return new Promise((resolve) => {
+      const img = new Image();
+      img.onload = () => {
+        let w = img.naturalWidth || img.width;
+        let h = img.naturalHeight || img.height;
+        if (w > maxSide || h > maxSide) {
+          if (w >= h) { h = Math.round((h * maxSide) / w); w = maxSide; }
+          else { w = Math.round((w * maxSide) / h); h = maxSide; }
+        }
+        const c = document.createElement('canvas');
+        c.width = Math.max(1, w); c.height = Math.max(1, h);
+        c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+        resolve(c.toDataURL('image/png'));
+      };
+      img.onerror = () => resolve(dataUrl);
+      img.src = dataUrl;
+    });
+  }
+
+  document.addEventListener('change', (e) => {
+    const inp = e.target;
+    if (!inp || inp.type !== 'file' || !inp.closest('#settings-crest-box')?.parentElement && !$('#settings-crest-box')?.parentElement?.contains(inp)) return;
+    const file = inp.files && inp.files[0];
+    if (!file || !/png|webp|svg/i.test(file.type)) return;
+    const reader = new FileReader();
+    reader.onload = async (ev) => {
+      const raw = ev.target.result;
+      const img = new Image();
+      img.onload = async () => {
+        if (!hasAlphaChannel(img)) return;
+        const cleanPng = await resizeTransparentPng(raw, 512);
+        setTimeout(() => {
+          if (typeof state !== 'undefined' && isImg(cleanPng)) {
+            state.crestImg = cleanPng;
+            if (typeof renderCrestPreviews === 'function') renderCrestPreviews();
+            saveDraftToStorage();
+          }
+        }, 120);
+      };
+      img.src = raw;
+    };
+    reader.readAsDataURL(file);
+  }, true);
+
+  const prevAfterGen = OV.afterGenerate;
+  OV.afterGenerate = function () {
+    const crest = $('#slides-container .slide-slot:first-child .slide-wrapper img.preview-media-item');
+    if (crest) {
+      crest.classList.remove('w-36', 'h-36', 'w-52', 'h-52');
+      crest.style.width = '240px';
+      crest.style.height = '240px';
+      crest.style.background = 'transparent';
+    }
+    if (prevAfterGen) prevAfterGen.apply(this, arguments);
+  };
 })();
