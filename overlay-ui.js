@@ -1,7 +1,8 @@
 /* =====================================================================
  * overlay-ui.js — Surcouche du Générateur SMEPP (2/3)
  * Ergonomie mobile : barre de navigation basse, progression, menu Outils,
- * tableau d'articulation lisible, mode nuit, saisies en feuille modale.
+ * tableau d'articulation lisible, thèmes (sombre / clair / nuit),
+ * saisies en feuille modale.
  * ===================================================================== */
 (function () {
   'use strict';
@@ -9,18 +10,65 @@
   const OV = window.OV; OV.ui = true;
   const { $, $$, esc } = OV;
   const TAB_NAMES = ['Garde', 'Mission', 'Terrain', 'Rame · AO', 'CAT · Log.'];
+  const THEMES = ['dark', 'light', 'night'];
+  const THEME_META = {
+    dark: { ico: '🌑', label: 'Mode sombre', sub: 'Défaut intérieur / véhicule' },
+    light: { ico: '☀️', label: 'Mode clair', sub: 'Fond blanc, fort contraste en plein jour' },
+    night: { ico: '🌙', label: 'Mode basse visibilité (rouge)', sub: 'Préserve la vision nocturne' }
+  };
 
-  /* ---------- Mode nuit (rouge, préserve la vision nocturne) ---------- */
-  function setNight(on) {
-    document.documentElement.classList.toggle('ov-night', !!on);
-    let veil = $('#ov-night-veil');
-    if (on && !veil) { veil = document.createElement('div'); veil.id = 'ov-night-veil'; document.body.appendChild(veil); }
-    if (!on && veil) veil.remove();
-    try { localStorage.setItem('smepp_ov_night', on ? '1' : '0'); } catch (e) {}
-    const m = $('meta[name="theme-color"]'); if (m) m.setAttribute('content', on ? '#1a0000' : '#0f172a');
+  let currentTheme = 'dark';
+
+  /* ---------- Thèmes : sombre / clair / basse visibilité (rouge) ---------- */
+  function readSavedTheme() {
+    try {
+      const saved = localStorage.getItem('smepp_ov_theme');
+      if (saved && THEMES.indexOf(saved) >= 0) return saved;
+      if (localStorage.getItem('smepp_ov_night') === '1') return 'night';
+    } catch (e) {}
+    return 'dark';
   }
-  OV.toggleNight = () => { setNight(!document.documentElement.classList.contains('ov-night')); updateTools(); };
-  try { if (localStorage.getItem('smepp_ov_night') === '1') setNight(true); } catch (e) {}
+
+  function setTheme(theme) {
+    currentTheme = THEMES.indexOf(theme) >= 0 ? theme : 'dark';
+    const isLight = currentTheme === 'light';
+    const isNight = currentTheme === 'night';
+
+    document.documentElement.classList.toggle('ov-light', isLight);
+    document.documentElement.classList.toggle('ov-night', isNight);
+
+    let veil = $('#ov-night-veil');
+    if (isNight && !veil) {
+      veil = document.createElement('div');
+      veil.id = 'ov-night-veil';
+      document.body.appendChild(veil);
+    } else if (!isNight && veil) {
+      veil.remove();
+    }
+
+    try {
+      localStorage.setItem('smepp_ov_theme', currentTheme);
+      localStorage.setItem('smepp_ov_night', isNight ? '1' : '0');
+    } catch (e) {}
+
+    const meta = $('meta[name="theme-color"]');
+    if (meta) {
+      meta.setAttribute('content', isNight ? '#1a0000' : (isLight ? '#f8fafc' : '#0f172a'));
+    }
+  }
+
+  function cycleTheme() {
+    const idx = THEMES.indexOf(currentTheme);
+    setTheme(THEMES[(idx + 1) % THEMES.length]);
+    OV.toast(THEME_META[currentTheme].label + ' activé');
+  }
+
+  OV.setTheme = setTheme;
+  OV.getTheme = () => currentTheme;
+  OV.cycleTheme = cycleTheme;
+  OV.toggleNight = () => setTheme(currentTheme === 'night' ? 'dark' : 'night');
+
+  setTheme(readSavedTheme());
 
   /* ---------- Barre basse + progression ---------- */
   function buildBar() {
@@ -92,20 +140,38 @@
   }
   function openTools() {
     const wrap = document.createElement('div'); wrap.className = 'ov-tools-grid';
-    const night = document.documentElement.classList.contains('ov-night');
+    const nextTheme = THEMES[(THEMES.indexOf(currentTheme) + 1) % THEMES.length];
     const call = (n) => () => (OV[n] ? OV[n]() : OV.toast('Fonction indisponible', 'err'));
+
+    const themeBox = document.createElement('div');
+    themeBox.className = 'ov-theme-picker';
+    themeBox.setAttribute('role', 'group');
+    themeBox.setAttribute('aria-label', 'Mode d\'affichage');
+    THEMES.forEach((mode) => {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'ov-theme-opt' + (currentTheme === mode ? ' on' : '');
+      b.innerHTML = '<span>' + THEME_META[mode].ico + '</span><b>' + (mode === 'dark' ? 'Sombre' : mode === 'light' ? 'Clair' : 'Rouge') + '</b>';
+      b.addEventListener('click', () => {
+        setTheme(mode);
+        $$('.ov-theme-opt', themeBox).forEach((el, k) => el.classList.toggle('on', THEMES[k] === mode));
+        OV.toast(THEME_META[mode].label + ' activé');
+      });
+      themeBox.appendChild(b);
+    });
+    wrap.appendChild(themeBox);
+
     wrap.append(
       toolBtn('✅', 'Contrôle avant génération', 'Champs vides, doublons, valeurs à remplacer', call('openChecks')),
       toolBtn('▶', 'Mode briefing', 'Plein écran, balayage, écran maintenu allumé', call('openBriefing')),
       toolBtn('📚', 'Bibliothèque d\'ordres', 'Enregistrer, rouvrir, dupliquer en modèle', call('openLibrary')),
       toolBtn('📄', 'Exporter en PDF', 'Fichier PDF 16:9 fiable sur iPhone et Android', () => OV.exportPdf && OV.exportPdf(false)),
       toolBtn('📤', 'Partager le PDF', 'Feuille de partage native du téléphone', () => OV.exportPdf && OV.exportPdf(true)),
-      toolBtn('🌙', night ? 'Quitter le mode nuit' : 'Mode nuit', 'Interface rouge, slides sombres à l\'écran', () => OV.toggleNight(), 'ov-night-btn'),
+      toolBtn(THEME_META[nextTheme].ico, 'Passer en ' + THEME_META[nextTheme].label.toLowerCase(), THEME_META[nextTheme].sub, () => setTheme(nextTheme), 'ov-theme-cycle-btn'),
       toolBtn('🧹', 'Tout effacer', 'Purge ordre, bibliothèque et copies locales', call('purgeAll'))
     );
     toolsModal = OV.modal({ title: 'Outils', body: wrap, buttons: [{ label: 'Fermer' }], onClose: () => { toolsModal = null; } });
   }
-  function updateTools() { /* le menu se referme à chaque action : rien à rafraîchir */ }
   OV.openTools = openTools;
 
   /* ---------- Articulation : résumé d'ensemble + lisibilité du tableau ---------- */
