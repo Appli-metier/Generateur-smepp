@@ -8,7 +8,7 @@
  *     permet d'ajouter les correctifs et fonctions SANS modifier index.html.
  *  3. Aucune donnée n'est envoyée : le SW ne fait que servir des fichiers.
  * ===================================================================== */
-const VERSION = 'smepp-v1.1.1';
+const VERSION = 'smepp-v1.2.1';
 const CACHE = VERSION;
 const TAILWIND_URL = 'https://cdn.tailwindcss.com';
 
